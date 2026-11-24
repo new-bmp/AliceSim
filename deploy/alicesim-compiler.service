@@ -1,0 +1,29 @@
+[Unit]
+Description=AliceSIM isolated compiler service
+After=network.target
+
+[Service]
+Type=simple
+User=alicesim-compiler
+Group=alicesim-compiler
+WorkingDirectory=/opt/alicesim/current
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=ALICESIM_ARM_GXX=/usr/bin/arm-none-eabi-g++
+ExecStart=/opt/alicesim/venv/bin/python /opt/alicesim/current/server.py --host 127.0.0.1 --port 4174 --port-span 0 --no-browser
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+InaccessiblePaths=/etc/alicesim /var/lib/alicesim /etc/letsencrypt
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=1500M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

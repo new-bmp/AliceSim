@@ -3009,6 +3009,18 @@ class _StatementParser:
         """Model a value-returning call through the same HAL lowerer as statements."""
 
         name = call.value
+        oled_status_calls = {
+            "AliceSIM_SSD1306_Init", "AliceSIM_SSD1306_Update",
+            "AliceSIM_SSD1306_WriteCommand", "AliceSIM_SSD1306_WriteData",
+            "AliceSIM_SSD1306_SetDisplay", "AliceSIM_SSD1306_SetInvert", "AliceSIM_SSD1306_SetContrast",
+        }
+        oled_value_calls = {"AliceSIM_SSD1306_GetPixel", "AliceSIM_SSD1306_DrawString"}
+        if name in oled_status_calls | oled_value_calls:
+            operation = self._parse_alicesim_call(call, arguments)
+            if operation and operation.get("op") != "unsupported":
+                return {"kind": "halCall", "operation": operation,
+                        "returnKind": "value" if name in oled_value_calls else "status"}
+            return {"kind": "unsupportedCall", "text": name}
         if name.startswith(("AliceSIM_WS2812_", "AliceSIM_DS18B20_")) or name in {"AliceSIM_TM1637_DisplayRaw", "AliceSIM_TM1637_WriteSegments", "AliceSIM_TM1637_SetColon"}:
             operation = self._parse_alicesim_call(call, arguments)
             if operation and operation.get("op") != "unsupported":
@@ -5052,6 +5064,25 @@ class _StatementParser:
         return {"op": "unsupported", "call": name, "source": source}
 
 
+def _function_body_start(tokens: Sequence[_Token], close_paren: int) -> int:
+    """Skip declaration attributes, never the enclosing ')' of a call.
+
+    In ``if (ReadPair(&a, &b)) { ... }`` that extra parenthesis belongs
+    to the condition. Treating it as an attribute makes the if-body look
+    like ReadPair's definition, hiding a real definition in another file.
+    """
+    cursor = close_paren + 1
+    while cursor < len(tokens) and tokens[cursor].value in {"__attribute__", "__attribute", "__declspec"}:
+        cursor += 1
+        if cursor >= len(tokens) or tokens[cursor].value != "(":
+            break
+        end = _matching(tokens, cursor, "(", ")")
+        if end is None:
+            break
+        cursor = end + 1
+    return cursor
+
+
 def _find_function(tokens: Sequence[_Token], name: str) -> tuple[int, int] | None:
     for index, token in enumerate(tokens[:-1]):
         if token.value != name or tokens[index + 1].value != "(":
@@ -5059,9 +5090,7 @@ def _find_function(tokens: Sequence[_Token], name: str) -> tuple[int, int] | Non
         close_paren = _matching(tokens, index + 1, "(", ")")
         if close_paren is None:
             continue
-        cursor = close_paren + 1
-        while cursor < len(tokens) and tokens[cursor].value in {"__attribute__", "(" , ")"}:
-            cursor += 1
+        cursor = _function_body_start(tokens, close_paren)
         if cursor < len(tokens) and tokens[cursor].value == "{":
             close_brace = _matching(tokens, cursor, "{", "}")
             if close_brace is not None:
@@ -5076,9 +5105,7 @@ def _function_parameters(tokens: Sequence[_Token], name: str, known_types=()) ->
         close_paren = _matching(tokens, index + 1, "(", ")")
         if close_paren is None:
             continue
-        cursor = close_paren + 1
-        while cursor < len(tokens) and tokens[cursor].value in {"__attribute__", "(", ")"}:
-            cursor += 1
+        cursor = _function_body_start(tokens, close_paren)
         if cursor >= len(tokens) or tokens[cursor].value != "{":
             continue
         parameters = []

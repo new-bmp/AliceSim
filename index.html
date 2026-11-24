@@ -16,8 +16,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./styles.css?v=20261013.1" />
-    <link rel="stylesheet" href="./learning-assistant.css?v=20261107.1" />
+    <link rel="stylesheet" href="./learning-assistant.css?v=20261122.4" />
     <link rel="stylesheet" href="./learning-coach.css?v=20261107.1" />
+    <link rel="stylesheet" href="./cloud-account.css?v=20261122.1" />
+    <link rel="stylesheet" href="./workspace-display.css?v=20261122.1" />
   </head>
   <body class="visio-theme app-page-code">
     <div class="boot-screen" id="bootScreen">
@@ -57,6 +59,7 @@
             <span>教程<span class="tutorials-label-extra">与例程</span></span>
           </a>
           <div class="engine-state" id="engineState"><i></i><span>ENGINE READY</span></div>
+          <button class="icon-button" id="workspaceFullscreenButton" type="button" title="整个工作台全屏" aria-label="整个工作台全屏" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
           <button class="icon-button" title="全局搜索" data-tooltip="搜索  ⌘K">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           </button>
@@ -485,9 +488,11 @@
     <div class="drop-overlay" id="dropOverlay"><div><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 14v5h14v-5"/></svg><strong>释放以导入 IOC</strong><span>完整工程请使用“打开工程”选择文件夹</span></div></div>
 
     <script src="./platform-runtime.js?v=20261003.1"></script>
+    <script src="./workspace-display.js?v=20261122.1"></script>
+    <script src="./cloud-account.js?v=20261122.2"></script>
     <script src="./clock-tree.js?v=20260802.1"></script>
     <script src="./envelope-automation.js?v=20261001.3"></script>
-    <script src="./app.js?v=20261107.2"></script>
+    <script src="./app.js?v=20261122.2"></script>
     <script src="./datasheet-import.js?v=20260807.1"></script>
     <script src="./oled-device.js?v=20260731.6"></script>
     <script src="./spi-display-device.js?v=20260802.1"></script>
@@ -500,23 +505,24 @@
     <script src="./peripheral-audio.js?v=20261017.1"></script>
     <script src="./peripheral-visuals.js?v=20260919.1"></script>
     <script src="./simulation-accel.js?v=20260819.2"></script>
-    <script src="./schematic.js?v=20261104.1"></script>
+    <script src="./schematic.js?v=20261122.4"></script>
     <script src="./alice-drivers.js?v=20260731.9"></script>
-    <script src="./ui-actions.js?v=20261104.1"></script>
+    <script src="./starter-project.js?v=20261122.1"></script>
+    <script src="./ui-actions.js?v=20261122.3"></script>
     <script src="./panel-resize.js?v=20260825.4"></script>
     <script src="./ioc-viewer.js?v=20260802.2"></script>
-    <script src="./project-folder.js?v=20260825.8"></script>
+    <script src="./project-folder.js?v=20261122.2"></script>
     <script src="./firmware-runtime.js?v=20261001.1"></script>
     <script src="./hal-simulator.js?v=20261018.1"></script>
     <script src="./serial-device-bridge.js?v=20260802.1"></script>
     <script src="./simulation-workbench.js?v=20261007.1"></script>
     <script src="./sidebar-tools.js?v=20261006.2"></script>
     <script src="./learning-lab.js?v=20261106.3"></script>
-    <script src="./learning-core.js?v=20261107.1"></script>
-    <script src="./learning-workspace.js?v=20261106.3"></script>
+    <script src="./learning-core.js?v=20261122.4"></script>
+    <script src="./learning-workspace.js?v=20261122.4"></script>
     <script src="./learning-runner.js?v=20261106.3"></script>
     <script src="./learning-coach.js?v=20261107.1"></script>
     <script src="./learning-settings.js?v=20261104.2"></script>
-    <script src="./learning-assistant.js?v=20261107.1"></script>
+    <script src="./learning-assistant.js?v=20261122.4"></script>
   </body>
 </html>

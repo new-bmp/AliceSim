@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew AliceSIM IP TLS certificate
+
+[Service]
+Type=oneshot
+ExecStart=/opt/alicesim/certbot/bin/certbot renew --quiet --deploy-hook "/usr/bin/systemctl reload nginx"

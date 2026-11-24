@@ -83,6 +83,7 @@
     var apiRequest = isApiRequest(input);
     try {
       var response = await browserFetch(request, init);
+      if (apiRequest && response.status === 401) root.dispatchEvent(new Event("alice:login-required"));
       if (!apiRequest || backendOrigin) return response;
       var discovered = await probeBackend();
       var retryUrl = apiUrl(input);

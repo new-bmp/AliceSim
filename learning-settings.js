@@ -45,6 +45,10 @@
     return data;
   }
   async function open() {
+    if (root.AliceCloudAccount) {
+      await root.AliceCloudAccount.ready;
+      if (root.AliceCloudAccount.snapshot().cloud) { root.AliceCloudAccount.open(); return; }
+    }
     mount();
     if (dialog.open) return;
     $("settingsModal")?.classList.remove("open");

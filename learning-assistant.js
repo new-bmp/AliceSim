@@ -8,6 +8,19 @@
   let status = { configured: false, detail: "正在检查 AI 服务…" };
   let coach = null, learningView = "ask", testing = false, discussingStep = false, lastRequest = null;
   let companionState = "ready", companionText = "我在这里。我们从一个小问题开始。";
+  let readingScroll = 0, lastLayoutKey = "";
+  const textMeasure = document.createElement("canvas").getContext("2d"), labelCache = new Map();
+  function setPeeking(value, label = "") {
+    if (!panel || panel.hidden) return;
+    const wasPeeking = panel.classList.contains("is-peeking");
+    if (value && !wasPeeking) readingScroll = panel.querySelector(".learning-body").scrollTop;
+    panel.classList.toggle("is-peeking", value);
+    document.body.classList.toggle("learning-peeking", value);
+    $("learningPeek").hidden = !value;
+    if (label) $("learningPeekLabel").textContent = label;
+    if (!value && wasPeeking) root.requestAnimationFrame(() => { panel.querySelector(".learning-body").scrollTop = readingScroll; });
+    if (value !== wasPeeking) root.dispatchEvent(new Event("resize"));
+  }
   const $ = id => document.getElementById(id);
   const notify = (message, kind = "") => { if ($("learningNotice")) { $("learningNotice").textContent = message; $("learningNotice").dataset.kind = kind; } };
   const changed = () => document.dispatchEvent(new CustomEvent("alice:learning-change"));
@@ -39,26 +52,8 @@
   }
   function messageContent(text) {
     const content = element("div", "learning-copy");
-    let paragraph = [], listing = null, code = null;
-    const flush = () => { if (paragraph.length) { content.append(inline(element("p"), paragraph.join("\n"))); paragraph = []; } listing = null; };
-    for (const line of text.split("\n")) {
-      if (/^\s*```/.test(line)) {
-        flush(); if (code) { content.append(element("pre", "", code.join("\n"))); code = null; } else code = []; continue;
-      }
-      if (code) { code.push(line); continue; }
-      if (!line.trim()) { flush(); continue; }
-      const bullet = /^\s*(?:([-*+])|\d+[.)])\s+(.+)$/.exec(line);
-      if (bullet) {
-        if (paragraph.length) flush();
-        const tag = bullet[1] ? "UL" : "OL";
-        if (!listing || listing.tagName !== tag) { listing = element(tag.toLowerCase()); content.append(listing); }
-        listing.append(inline(element("li"), bullet[2])); continue;
-      }
-      const heading = /^#{1,4}\s+(.+)$/.exec(line);
-      if (heading) { flush(); content.append(inline(element("h4"), heading[1])); continue; }
-      listing = null; paragraph.push(line);
-    }
-    flush(); if (code) content.append(element("pre", "", code.join("\n"))); return content;
+    content.innerHTML = core.markdownHtml(text);
+    return content;
   }
   function replyTo(message, answer) {
     if (!answer.trim()) return;
@@ -130,12 +125,26 @@
   }
   function clearAnnotations() {
     annotations = []; overlay?.replaceChildren();
+    lastLayoutKey = ""; labelCache.clear(); setPeeking(false);
     if (frame) root.cancelAnimationFrame(frame); frame = 0;
     $("learningAnnotations")?.replaceChildren();
   }
   function svgNode(tag, attrs, label) {
     const node = document.createElementNS(ns, tag); for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
     if (label != null) node.textContent = label; return node;
+  }
+  function labelText(value, maxWidth) {
+    const key = maxWidth + ":" + value;
+    if (labelCache.has(key)) return labelCache.get(key);
+    textMeasure.font = "12px system-ui,sans-serif";
+    const lines = []; let line = "";
+    for (const char of value) {
+      if (line && textMeasure.measureText(line + char).width > maxWidth - 20) { lines.push(line); line = ""; }
+      line += char;
+    }
+    if (line) lines.push(line);
+    const result = { lines, width: Math.ceil(Math.max(...lines.map(s => textMeasure.measureText(s).width), 6)) + 20, height: lines.length * 17 + 12 };
+    labelCache.set(key, result); return result;
   }
   function draw(timestamp) {
     frame = 0;
@@ -144,11 +153,22 @@
       lastDraw = timestamp;
       const bounds = overlay.getBoundingClientRect();
       overlay.setAttribute("viewBox", `0 0 ${bounds.width || 1} ${bounds.height || 1}`);
-      const groups = [];
-      for (const item of annotations) {
+      const groups = [], obstacles = [];
+      const entries = annotations.map((item, index) => {
         const target = context?.targets.find(t => t.id === item.targetId);
         const rect = workspace.rectFor(target, item);
-        if (!rect) continue;
+        return { item, index, target, rect, area: rect && workspace.availableRect(target) };
+      }).filter(entry => entry.rect);
+      if (entries.some(e => ["component", "pin", "wire"].includes(e.target.kind))) {
+        for (const component of document.querySelectorAll(".schematic-component")) {
+          const r = component.getBoundingClientRect();
+          if (r.width && r.height) obstacles.push({ left: r.left, top: r.top, width: r.width, height: r.height });
+        }
+      }
+      const layoutKey = JSON.stringify([bounds.width, bounds.height, entries.map(e => [e.index, e.rect, e.area]), obstacles]);
+      if (layoutKey === lastLayoutKey) { frame = root.requestAnimationFrame(draw); return; }
+      lastLayoutKey = layoutKey;
+      for (const { item, index, target, rect, area } of entries) {
         const x = rect.left - bounds.left, y = rect.top - bounds.top, w = rect.width, h = rect.height;
         const group = svgNode("g", { "data-learning-target": item.targetId });
         if (item.style === "circle") group.append(svgNode("ellipse", { cx: x + w / 2, cy: y + h / 2, rx: w / 2 + 7, ry: h / 2 + 7, class: "learning-ring" }));
@@ -158,10 +178,24 @@
           const angle = Math.atan2(endY - startY, endX - startX), size = 11;
           group.append(svgNode("path", { d: `M${startX} ${startY} L${endX} ${endY} M${endX - size * Math.cos(angle - .5)} ${endY - size * Math.sin(angle - .5)} L${endX} ${endY} L${endX - size * Math.cos(angle + .5)} ${endY - size * Math.sin(angle + .5)}`, class: "learning-ring" }));
         } else group.append(svgNode("rect", { x: x - 3, y: y - 3, width: w + 6, height: h + 6, rx: 5, class: "learning-highlight" }));
-        const label = item.label.slice(0, 44), labelWidth = Math.min(360, label.length * 10 + 18);
-        const lx = Math.max(4, Math.min(x, bounds.width - labelWidth - 4)), ly = y > 28 ? y - 28 : y + h + 8;
-        group.append(svgNode("rect", { x: lx, y: ly, width: labelWidth, height: 23, rx: 5, fill: "#0f766e" }));
-        group.append(svgNode("text", { x: lx + 8, y: ly + 16, fill: "white", "font-size": 12, "font-family": "system-ui,sans-serif" }, label));
+        let label = labelText(`${index + 1}. ${item.label}`, Math.max(45, Math.min(268, area.width - 14)));
+        const blocked = obstacles.concat(entries.filter(e => ["component", "pin", "wire"].includes(e.target.kind)).map(e => e.rect));
+        let placement = workspace.placeLabel(rect, label, area, blocked);
+        if (!placement) {
+          label = { lines: [String(index + 1)], width: 27, height: 27 };
+          placement = workspace.placeLabel(rect, label, area, blocked);
+        }
+        if (placement) {
+          obstacles.push(placement);
+          const lx = placement.left - bounds.left, ly = placement.top - bounds.top;
+          const endX = x + w / 2, endY = y + h / 2;
+          const startX = Math.max(lx, Math.min(lx + label.width, endX)), startY = Math.max(ly, Math.min(ly + label.height, endY));
+          group.append(svgNode("path", { d: `M${startX} ${startY}L${endX} ${endY}`, class: "learning-leader" }));
+          group.append(svgNode("rect", { x: lx, y: ly, width: label.width, height: label.height, rx: 6, fill: "#0f766e" }));
+          const text = svgNode("text", { x: lx + 10, y: ly + 18, fill: "white", "font-size": 12, "font-family": "system-ui,sans-serif" });
+          label.lines.forEach((line, i) => text.append(svgNode("tspan", { x: lx + 10, y: ly + 18 + i * 17 }, line)));
+          group.append(text);
+        }
         groups.push(group);
       }
       overlay.replaceChildren(...groups);
@@ -204,17 +238,20 @@
       status = await response.json();
     } catch (error) { status = { configured: false, detail: error.message || "无法连接 AliceSIM AI 服务" }; }
     if (!panel) return;
-    $("learningProvider").textContent = status.configured ? `已配置 · ${status.model}` : "尚未连接模型";
+    $("learningProvider").textContent = status.cloud ? (!status.configured ? "平台助教暂未就绪 · 请稍后刷新" : status.authenticated ? `平台助教 · 今日剩余 ${status.quota?.remaining ?? 0} / ${status.dailyLimit} 次` : "登录后每天可提问 15 次") : status.configured ? `已配置 · ${status.model}` : "尚未连接模型";
     $("learningProvider").dataset.ready = String(Boolean(status.configured));
     $("learningSetupMessage").textContent = status.detail;
-    if (!status.configured) $("learningSetup").open = true;
-    if (!status.configured) companion("offline", "连接模型后就能一起讨论。现在也可以定位元件、记录实验。");
+    $("learningSetup").hidden = Boolean(status.cloud);
+    if (!status.configured && !status.cloud) $("learningSetup").open = true;
+    if (!status.configured) companion("offline", status.cloud ? "平台 AI 服务暂未就绪，无需你填写密钥。可以稍后刷新，或先动手做实验。" : "连接模型后就能一起讨论。现在也可以定位元件、记录实验。");
     else if (companionState === "offline") companion("ready", "连接已准备好。想先理解原理，还是试着找一个问题？");
     setBusy(Boolean(controller));
   }
   async function ask(mode = "ask", explicitQuestion = "", reply = null, retry = false) {
     if (controller || testing) return;
-    if (!status.configured) { notify("请先配置模型。可以先查看上下文、定位目标或保存本地实验记录。", "warn"); return; }
+    if (root.AliceCloudAccount && !await root.AliceCloudAccount.ensure()) return;
+    if (controller || testing) return;
+    if (!status.configured) { notify(status.cloud ? "平台 AI 服务暂未就绪，请稍后刷新，无需填写密钥。" : "请先配置模型。可以先查看上下文、定位目标或保存本地实验记录。", "warn"); return; }
     const defaults = { explain: "请结合当前工程和选中目标解释工作原理。", debug: "请根据代码、接线和已有诊断帮我排查问题，说明依据和下一步验证方法。", handout: "请根据当前工程和对话制作一份学习讲义，包含原理、实验步骤、观测依据和练习。" };
     const draft = $("learningQuestion").value;
     const question = explicitQuestion || draft.trim() || defaults[mode];
@@ -237,7 +274,7 @@
       });
       const payload = await response.json();
       if (seq !== requestSequence || generation !== projectGeneration) return;
-      if (!response.ok || !payload.ok) throw new Error(payload.detail || "AI 请求失败");
+      if (!response.ok || !payload.ok) throw new Error((payload.detail || "AI 请求失败") + (status.cloud ? " 本次未扣除提问次数。" : ""));
       if (payload.revision !== captured.revision) throw new Error("模型响应与本次工程快照不匹配，请重试。");
       const result = session.accept(token, workspace.capture().revision, payload.guidance);
       if (!result) { notify("工程已发生变化，本次回答已失效。请基于当前工程重新提问。", "warn"); return; }
@@ -256,6 +293,7 @@
     } finally {
       root.clearTimeout(timeout);
       if (seq === requestSequence) { controller = null; $("learningThinking").hidden = true; setBusy(false); }
+      if (status.cloud) { root.AliceCloudAccount?.refresh().catch(() => {}); checkStatus(); }
     }
   }
   function download(content, name, type) {
@@ -293,6 +331,7 @@
   }
   function open(value = true) {
     if (!panel) return;
+    setPeeking(false);
     panel.hidden = !value; document.body.classList.toggle("learning-open", value);
     $("learningAssistantButton")?.setAttribute("aria-expanded", String(value));
     root.dispatchEvent(new Event("resize"));
@@ -336,6 +375,11 @@
       </div>
       <form id="learningComposer" class="learning-composer"><div id="learningDiscussion" class="learning-discussion" hidden><span id="learningDiscussionTitle"></span><button type="button" id="learningReturnToTask">返回任务 →</button></div><div class="learning-quick"><button type="button" data-learning-mode="explain">解释这里</button><button type="button" data-learning-mode="debug">带我排查</button><button type="button" data-learning-mode="handout">生成讲义</button></div><textarea id="learningQuestion" rows="3" maxlength="8000" placeholder="说说你的疑问，或告诉我刚才观察到了什么…" aria-label="学习问题"></textarea><div class="learning-send-row"><small>附带当前工程 · Ctrl+Enter 发送</small><button type="button" id="learningRetry" hidden>重试</button><button type="button" id="learningCancel" hidden>取消</button><button type="submit" id="learningSend">发送 ↗</button></div><p id="learningNotice" role="status"></p></form>`;
     document.body.append(panel);
+    const peek = element("div", "learning-peek"); peek.id = "learningPeek"; peek.hidden = true;
+    const peekLabel = element("strong"); peekLabel.id = "learningPeekLabel";
+    const back = action("返回讲解", () => { setPeeking(false); $("learningQuestion").focus({ preventScroll: true }); }); back.id = "learningPeekReturn";
+    peek.append(peekLabel, back); panel.prepend(peek);
+    document.addEventListener("alice:learning-reveal", event => setPeeking(true, event.detail?.label));
     coach = root.AliceLearningCoach.create({ host: $("learningCoach"), capture: () => workspace.capture(), changed, notify,
       request: (mode, question) => ask(mode, question), mark: applyAnnotations,
       discuss: question => { if (controller || testing) return; setView("ask"); discussingStep = true; $("learningDiscussion").hidden = false; $("learningDiscussionTitle").textContent = "正在讨论 · " + coach.discussion().title; ask("ask", question); },
@@ -360,9 +404,10 @@
     preview = element("dialog", "learning-handout"); preview.id = "learningHandout";
     preview.innerHTML = `<header><strong id="learningHandoutTitle">学习讲义</strong><div><button type="button" id="learningHandoutMd">Markdown</button><button type="button" id="learningHandoutHtml">HTML</button><button type="button" id="learningHandoutPrint">打印 / PDF</button><button type="button" id="learningHandoutClose" aria-label="关闭讲义">×</button></div></header><iframe id="learningHandoutFrame" title="学习讲义预览" sandbox="allow-same-origin allow-modals"></iframe>`;
     document.body.append(preview);
-    $("learningAssistantButton")?.addEventListener("click", () => open(panel.hidden));
+    $("learningAssistantButton")?.addEventListener("click", () => open(panel.hidden || panel.classList.contains("is-peeking")));
     $("learningClose").addEventListener("click", () => open(false));
     $("learningRefreshStatus").addEventListener("click", checkStatus);
+    root.addEventListener("alice:account-changed", checkStatus);
     $("learningOpenSettings").addEventListener("click", () => root.AliceLearningSettings?.open());
     document.addEventListener("alice:learning-configured", () => { cancelRequest(true); checkStatus(); });
     $("learningComposer").addEventListener("submit", event => { event.preventDefault(); ask(); });

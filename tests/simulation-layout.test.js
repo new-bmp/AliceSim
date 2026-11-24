@@ -11,7 +11,7 @@ const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
 const automation = fs.readFileSync(path.join(root, "envelope-automation.js"), "utf8");
 const schematic = fs.readFileSync(path.join(root, "schematic.js"), "utf8");
 const panelResize = fs.readFileSync(path.join(root, "panel-resize.js"), "utf8");
-const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n");
 const serialBridge = fs.readFileSync(path.join(root, "serial-device-bridge.js"), "utf8");
 const clockTree = fs.readFileSync(path.join(root, "clock-tree.js"), "utf8");
 const halSimulator = fs.readFileSync(path.join(root, "hal-simulator.js"), "utf8");
@@ -217,7 +217,7 @@ test("envelope tests use the independent sensor timeline", () => {
   assert.doesNotMatch(request, /buildProject\(\)|startSimulation\(\)/);
 });
 
-test("the default workspace is not the BluePill blinky example", () => {
+test("the schematic seed stays minimal so build/run never injects example components", () => {
   assert.doesNotMatch(html, /BluePill_Blinky/);
   assert.doesNotMatch(app, /HAL_GPIO_TogglePin\(GPIOC/);
   const starter = app.match(/const defaultCode = `[\s\S]*?`;\n/)?.[0] || "";

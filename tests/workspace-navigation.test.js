@@ -7,8 +7,8 @@ const test = require("node:test");
 const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
-const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-const actions = fs.readFileSync(path.join(root, "ui-actions.js"), "utf8");
+const app = fs.readFileSync(path.join(root, "app.js"), "utf8").replace(/\r\n/g, "\n");
+const actions = fs.readFileSync(path.join(root, "ui-actions.js"), "utf8").replace(/\r\n/g, "\n");
 
 // Execute the production navigation handlers, including their deferred page
 // events. Only the DOM and animation-frame boundary are supplied by the test.

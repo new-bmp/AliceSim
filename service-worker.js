@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "alicesim-shell-20261107-clock-import";
+const CACHE_NAME = "alicesim-shell-20261122-learning-display-1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -14,6 +14,8 @@ const APP_SHELL = [
   "./learning-workspace.js",
   "./learning-assistant.js",
   "./learning-settings.js",
+  "./cloud-account.js",
+  "./cloud-account.css",
   "./manifest.webmanifest",
   "./assets/alicesim-app-icon-v2.svg",
   "./assets/pwa/v2/32x32.png",
@@ -22,6 +24,8 @@ const APP_SHELL = [
   "./assets/pwa/v2/maskable-512x512.png",
   "./assets/pwa/v2/apple-touch-icon.png",
   "./platform-runtime.js",
+  "./workspace-display.js",
+  "./workspace-display.css",
   "./clock-tree.js",
   "./envelope-automation.js",
   "./app.js",
@@ -45,6 +49,9 @@ const APP_SHELL = [
   "./sidebar-tools.js",
   "./ioc-viewer.js",
   "./project-folder.js",
+  "./starter-project.js",
+  "./assets/starter-board/lessons.json",
+  "./tutorials/projects/Learning05_Logger.alice.json",
   "./firmware-runtime.js",
   "./firmware-worker.js",
   "./hal-simulator.js",

@@ -54,6 +54,8 @@ function createHarness(initial = {}) {
   };
   const window = {
     document,
+    AliceStarterProject: initial.starter,
+    localStorage: initial.storage,
     AliceIocViewer: initial.iocViewer,
     AliceSchematic: initial.schematic,
     showDirectoryPicker: initial.showDirectoryPicker,
@@ -106,6 +108,67 @@ function createHarness(initial = {}) {
   vm.runInContext(source, context, { filename: "project-folder.js" });
   return { window, editor, downloads, revoked, events };
 }
+
+function startupSnapshot(name = "Starter") {
+  return { format: "AliceSIM Project", version: 3, project: { name, mcu: "STM32F103C8T6" },
+    currentFile: "Core/Src/main.c", files: { "Core/Src/main.c": "int main(void) { return 0; }" } };
+}
+
+test("project imports preserve lesson documents and licenses without treating them as C sources", async () => {
+  const harness = createHarness();
+  await harness.window.AliceProjectWorkspace.loadFiles({
+    "main.c": "int main(void) {return 0;}", "README.md": "# My board",
+    "Lessons/01_GPIO.md": "Read the switch", "Drivers/LICENSE.txt": "License text",
+    "CMakeLists.txt": "project(Board)"
+  }, "Board");
+  const state = harness.window.AliceProjectWorkspace.getState();
+  assert.equal(state.files.size, 5);
+  assert.equal(state.files.get("README.md").content, "# My board");
+  assert.equal(state.files.get("CMakeLists.txt").kind, "build");
+  assert.deepEqual(Array.from(state.sourcePaths), ["main.c"]);
+});
+
+test("fresh workspace loads a starter, while saved code always takes priority", async () => {
+  let created = 0;
+  const starter = { async create() { created++; return startupSnapshot(); } };
+  const fresh = createHarness({ starter });
+  await fresh.window.AliceProjectWorkspace.ready();
+  assert.equal(fresh.window.AliceProjectWorkspace.getState().rootName, "Starter");
+  await fresh.window.AliceProjectWorkspace.ready();
+  assert.equal(created, 1, "startup must run only once");
+  const saved = startupSnapshot("My_Work");
+  saved.files["Core/Src/main.c"] = "/* my saved code */ int main(void) {return 7;}";
+  const returning = createHarness({ starter, storage: { getItem() { return JSON.stringify(saved); } } });
+  await returning.window.AliceProjectWorkspace.ready();
+  assert.equal(created, 1);
+  assert.equal(returning.editor.value, saved.files["Core/Src/main.c"]);
+});
+
+test("a delayed starter never replaces a concurrent import or a user edit", async () => {
+  for (const action of ["import", "edit"]) {
+    let finish, started;
+    const waiting = new Promise(resolve => { started = resolve; });
+    const harness = createHarness({ starter: { create() { started(); return new Promise(resolve => { finish = resolve; }); } } });
+    const ready = harness.window.AliceProjectWorkspace.ready();
+    await waiting;
+    if (action === "import") await harness.window.AliceProjectWorkspace.loadFiles({ "main.c": "// imported" }, "My_Import");
+    else harness.editor.value = "// typing while loading";
+    finish(startupSnapshot());
+    await ready;
+    assert.equal(harness.editor.value, action === "import" ? "// imported" : "// typing while loading");
+  }
+});
+
+test("invalid saved projects and template failures do not silently replace user work", async () => {
+  let created = 0;
+  const invalid = createHarness({ starter: { create() { created++; return startupSnapshot(); } }, storage: { getItem() { return '{"files":{}}'; } } });
+  await invalid.window.AliceProjectWorkspace.ready();
+  assert.equal(created, 0);
+  const failed = createHarness({ silentWarnings: true, content: "// retained", starter: { async create() { throw new Error("offline"); } } });
+  await failed.window.AliceProjectWorkspace.ready();
+  assert.equal(failed.editor.value, "// retained");
+  assert.equal(failed.window.AliceProjectWorkspace.getState().importing, false);
+});
 
 test("saveActiveCode writes the current editor buffer back through its file handle", async () => {
   const harness = createHarness();

@@ -27,7 +27,14 @@ const base = process.env.ALICESIM_QA_URL || "http://127.0.0.1:4326";
     });
     await page.goto(base, { waitUntil: "networkidle" }); await page.locator("#bootScreen").waitFor({ state: "hidden" });
     const project = JSON.parse(await fs.readFile(path.join(__dirname, "../tutorials/projects/Learning02_Servo.alice.json"), "utf8"));
-    await page.evaluate(async p => { await AliceProjectWorkspace.loadFiles(p.files, p.project.name); AliceSchematic.importCircuit(p.circuit); AliceWorkspacePages.set("simulation"); }, project);
+    await page.evaluate(async p => {
+      await AliceProjectWorkspace.ready();
+      await AliceProjectWorkspace.loadFiles(p.files, p.project.name);
+      AliceSchematic.importCircuit(p.circuit);
+      // Scenario inputs are set by the coach; do not inherit the starter board's envelope.
+      AliceEnvelopeAutomation.setState({ mode: "infinite", lanes: [] });
+      AliceWorkspacePages.set("simulation");
+    }, project);
     await page.locator("#learningAssistantButton").click(); await page.locator('[data-learning-view="coach"]').click();
     await page.locator("#coachGoal").fill("验证 PWM"); await page.locator(".coach-goal-form button").click();
     await page.locator(".coach-step").first().waitFor();
@@ -61,5 +68,8 @@ const base = process.env.ALICESIM_QA_URL || "http://127.0.0.1:4326";
     const bounds = await page.locator("#learningPanel").boundingBox(); assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= 391);
     await page.locator(".coach-task").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(out, "coach-mobile.png") });
     assert.deepEqual(errors, []); console.log(JSON.stringify({ ok: true, originalInput: original, checks: "plan, real wiring, unknown/fail/pass, PWM scenarios, rollback, cancellation, save/reload historical evidence, annotations, inert text, mobile" }));
+  } catch (error) {
+    console.error(JSON.stringify(await page.evaluate(() => ({ notice: document.getElementById("learningNotice")?.textContent, runtime: window.AliceLearningEvidence?.getSnapshot?.().runtime, build: document.getElementById("simulationBuildMonitor")?.textContent?.slice(-2500), plan: window.AliceLearningAssistant?.exportState?.().coach?.results }))));
+    throw error;
   } finally { await context.close(); await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -522,6 +522,12 @@ function setBuildOutput(text) { $("#buildOutput").textContent += `\n${text}`; }
 
 async function buildProject() {
   if (state.buildBusy) return false;
+  await window.AliceProjectWorkspace?.ready?.();
+  if (state.buildBusy) return false;
+  if (window.AliceProjectWorkspace?.getState?.().importing) {
+    showToast("工程正在导入，请稍候再构建", "warning");
+    return false;
+  }
   if (state.running) stopSimulation();
   state.buildBusy = true;
   switchBottom("terminal");
@@ -993,6 +999,8 @@ document.addEventListener("alice:envelope-stop-request", () => {
 function clearBuildTerminals() {
   const prompt = `<span class="prompt">alice@virtual-mcu</span><span class="muted">:</span><span class="path">~/STM32_Empty</span><span class="muted">$</span> <span class="cursor-block"></span>`;
   [$("#terminalOutput"), $("#simulationBuildOutput")].filter(Boolean).forEach(output => { output.innerHTML = prompt; });
+  const projectName = window.AliceProjectWorkspace?.getState?.().rootName;
+  if (projectName) $$("#terminalOutput .path, #simulationBuildOutput .path").forEach(label => { label.textContent = `~/${projectName}`; });
   const buildState = $("#simulationBuildState");
   if (buildState) { buildState.textContent = "READY"; buildState.className = "ready"; }
 }

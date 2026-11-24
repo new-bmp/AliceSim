@@ -5335,7 +5335,16 @@
       maxX = Math.max(maxX, component.x + component.width);
       maxY = Math.max(maxY, component.y + component.height);
     });
-    var margin = 34;
+    schematicState.wires.forEach(function (wire) {
+      (wire.route || []).forEach(function (point) {
+        minX = Math.min(minX, point.x);
+        minY = Math.min(minY, point.y);
+        maxX = Math.max(maxX, point.x);
+        maxY = Math.max(maxY, point.y);
+      });
+    });
+    // Include the metadata above each body and routing outside the parts.
+    var margin = 72;
     minX = Math.max(0, minX - margin);
     minY = Math.max(0, minY - margin);
     maxX = Math.min(WORLD_WIDTH, maxX + margin);
@@ -5348,6 +5357,18 @@
     schematicState.panY = schematicNodes.viewport.clientHeight / 2 - schematicNodes.world.offsetTop - ((minY + maxY) / 2) * nextZoom;
     schematicState.userView = markUserView !== false;
     applyViewTransform();
+  }
+
+  function revealElement(element, bounds) {
+    if (!element || !bounds || !schematicNodes.viewport?.contains(element) || bounds.width <= 0 || bounds.height <= 0) return false;
+    var target = element.getBoundingClientRect();
+    var viewport = schematicNodes.viewport.getBoundingClientRect();
+    var scale = viewport.width / schematicNodes.viewport.offsetWidth || 1;
+    schematicState.panX += (bounds.left + bounds.width / 2 - target.left - target.width / 2) / scale;
+    schematicState.panY += (bounds.top + bounds.height / 2 - target.top - target.height / 2) / scale;
+    schematicState.userView = true;
+    applyViewTransform();
+    return true;
   }
 
   function endpointFromPin(pinElement) {
@@ -7133,7 +7154,8 @@
     getAutomationTargets: getAutomationTargets,
     applyAutomationValue: applyAutomationValue,
     openComponentProperties: openComponentProperties,
-    fit: function () { fitToContent(true); },
+    fit: function (options) { fitToContent(!(options && options.automatic)); },
+    reveal: revealElement,
     getState: function () {
       return {
         tool: schematicState.tool,

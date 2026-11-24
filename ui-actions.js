@@ -1006,11 +1006,20 @@
       nameLabel.textContent = "项目名称";
       const nameInput = document.createElement("input");
       nameInput.type = "text";
-      nameInput.value = "Untitled_Project";
+      nameInput.value = "AliceSIM_Lab";
       nameInput.maxLength = 64;
       nameInput.autocomplete = "off";
       nameInput.autofocus = true;
       nameLabel.appendChild(nameInput);
+      const templateLabel = document.createElement("label");
+      templateLabel.textContent = "工程模板与例程";
+      const templateSelect = document.createElement("select");
+      templateSelect.id = "newProjectTemplate";
+      const templates = window.AliceStarterProject?.templates || [];
+      templates.forEach(template => templateSelect.add(new Option(template.name, template.id)));
+      templateLabel.appendChild(templateSelect);
+      const templateDescription = document.createElement("div");
+      templateDescription.className = "ui-action-note";
       const mcuLabel = document.createElement("label");
       mcuLabel.textContent = "目标器件";
       const mcuSelect = document.createElement("select");
@@ -1024,26 +1033,39 @@
       const note = document.createElement("div");
       note.className = "ui-action-note";
       note.textContent = "创建后将重置当前项目结构；如需保留完整工程，请先使用“导出工程”。";
-      form.append(nameLabel, mcuLabel, keepLabel, note);
+      function updateTemplate() {
+        const empty = templateSelect.value === "empty";
+        mcuSelect.disabled = !empty;
+        if (!empty) mcuSelect.value = "STM32F103C8T6";
+        keepInput.disabled = !empty;
+        if (!empty) keepInput.checked = false;
+        templateDescription.textContent = templates.find(template => template.id === templateSelect.value)?.description || "";
+      }
+      templateSelect.addEventListener("change", updateTemplate);
+      updateTemplate();
+      form.append(nameLabel, templateLabel, templateDescription, mcuLabel, keepLabel, note);
       const currentCode = editor.value;
       openActionModal({
         eyebrow: "NEW PROJECT",
         title: "创建 AliceSIM 项目",
-        description: "确认项目名称与目标 MCU，然后创建一个新的本地工作区。",
+        description: "综合实验板已连接外设并附带源码，也可以从空白工程开始。",
         content: form,
         primaryLabel: "创建项目",
-        onPrimary: () => {
+        onPrimary: async () => {
           const name = safeName(nameInput.value, "");
           if (!nameInput.value.trim()) {
             toast("请输入项目名称", "error");
             nameInput.focus();
             return false;
           }
-          if ($("#runButton.running")) $("#runButton").click();
-          setProjectName(name, mcuSelect.value);
-          activateMainFile(keepInput.checked ? currentCode : createProjectCode(name));
-          window.AliceLearningAssistant?.restore?.(null);
-          cacheSmallProject(collectProject());
+          try {
+            const loaded = await window.AliceProjectWorkspace.createStarterProject(templateSelect.value, name, mcuSelect.value, keepInput.checked ? currentCode : undefined);
+            if (!loaded) return false;
+          } catch (error) {
+            toast("创建失败：" + error.message, "error");
+            return false;
+          }
+          markDirty(true);
           toast(`项目 ${name} 已创建`);
           return true;
         }
@@ -1337,7 +1359,7 @@
       if (!project) return;
       applySavedPageState(project);
       cacheSmallProject(project);
-      markDirty(false);
+      markDirty(Boolean(event.detail.newProject));
     });
     document.addEventListener("alice:schematic-history-change", updateUndoButtons);
     document.addEventListener("alice:workspace-page-change", updateUndoButtons);
@@ -1571,7 +1593,7 @@
       ]);
       addRibbonGroup(ribbon, "sim-view", "仿真视图", [
         { icon: "□", label: "适应原理图窗口", action: () => $("#fitSchematic")?.click() },
-        { icon: "▣", label: "仿真页面全屏", action: toggleSimulatorFullscreen }
+        { icon: "▣", label: "整个工作台全屏", action: toggleSimulatorFullscreen }
       ]);
       addRibbonGroup(ribbon, "sim-circuit", "电路文件", [
         { icon: "◇", label: "另存电路", action: saveCurrentCircuit },
@@ -1807,17 +1829,7 @@
     $('.top-actions .icon-button[title="全局搜索"]')?.addEventListener("click", openGlobalSearch);
 
     function toggleSimulatorFullscreen() {
-      const panel = $(".simulator-panel");
-      if (!panel) return;
-      if (document.fullscreenElement === panel) {
-        document.exitFullscreen?.();
-      } else if (document.fullscreenElement) {
-        toast("请先退出当前全屏内容", "error");
-      } else if (panel.requestFullscreen) {
-        panel.requestFullscreen().catch(() => toast("当前浏览器不允许全屏显示", "error"));
-      } else {
-        toast("当前浏览器不支持面板全屏", "error");
-      }
+      window.AliceWorkspaceDisplay?.toggle();
     }
 
     $("#simMore")?.addEventListener("click", event => {
@@ -1838,7 +1850,7 @@
         { icon: currentLayout === "standard" ? "✓" : "▥", label: "标准布局", action: () => panelLayout?.setMode?.("standard") },
         { icon: currentLayout === "wide" ? "✓" : "▤", label: "宽屏布局", action: () => panelLayout?.setMode?.("wide") },
         { icon: currentLayout === "focus" ? "✓" : "□", label: "原理图专注模式", action: () => panelLayout?.toggleFocus?.() },
-        { icon: "▣", label: document.fullscreenElement ? "退出全屏" : "仿真窗格全屏", action: toggleSimulatorFullscreen },
+        { icon: "▣", label: document.fullscreenElement ? "退出全屏" : "整个工作台全屏", action: toggleSimulatorFullscreen },
         { separator: true },
         { icon: "↺", label: "复位虚拟 MCU", action: () => $("#resetButton")?.click() },
         { icon: "＋", label: "管理元件库", action: openLibraryManager }

@@ -17,6 +17,9 @@ import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 
+import cloud_http
+from cloud_accounts import AccountError, enabled as cloud_enabled, store as account_store
+
 
 SOURCE_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", SOURCE_ROOT))
@@ -1685,7 +1688,8 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
     }
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(PROJECT_ROOT), **kwargs)
+        web_root = os.environ.get("ALICESIM_WEB_ROOT", str(PROJECT_ROOT / "dist/web")) if cloud_enabled() else str(PROJECT_ROOT)
+        super().__init__(*args, directory=web_root, **kwargs)
 
     def end_headers(self):
         # AliceSIM is a local development application. HTML and JavaScript must
@@ -1698,7 +1702,7 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
         # while this Python service remains on its normal port. Allow only
         # loopback origins to call the local HAL API across that port split.
         origin = self.headers.get("Origin", "")
-        if re.fullmatch(r"https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?", origin, re.IGNORECASE):
+        if not cloud_enabled() and re.fullmatch(r"https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?", origin, re.IGNORECASE):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -1715,12 +1719,14 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
         self.send_error(404, "Not found")
 
     def do_GET(self):
+        if cloud_http.dispatch(self):
+            return
         if self.path == "/api/learning/config":
             self.learning_settings()
             return
         if self.path == "/api/learning/status":
             from learning_service import status
-            self.send_json(status())
+            self.send_json({**status(), **(cloud_http.account(self) if cloud_enabled() else {})})
             return
         if self.path == "/api/health":
             host, port = self.server.server_address[:2]
@@ -1746,6 +1752,8 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if cloud_http.dispatch(self):
+            return
         if self.path in {"/api/learning/config", "/api/learning/test"}:
             self.learning_settings()
             return
@@ -1788,6 +1796,11 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
             payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ProjectRequestError("Request body must be a JSON object")
+            if cloud_enabled() and os.environ.get("ALICESIM_COMPILER_ORIGIN"):
+                from compiler_proxy import forward
+                result, response_status = forward(os.environ["ALICESIM_COMPILER_ORIGIN"], self.path, payload)
+                self.send_json(result, status=response_status)
+                return
             if datasheet_parse_request:
                 result = parse_datasheet_request(payload)
             elif datasheet_validate_request:
@@ -1872,7 +1885,8 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
             self.send_json({"ok": False, "code": "AI_SETTINGS_ERROR", "detail": "无法处理模型设置，请检查后端服务。"}, status=500)
 
     def learning_response(self):
-        from learning_service import LearningError, MAX_REQUEST_BYTES as learning_limit, respond
+        from learning_service import LearningError, MAX_REQUEST_BYTES as learning_limit, respond, validate_request
+        reservation = None
         try:
             origin = self.headers.get("Origin", "")
             if origin and not re.fullmatch(r"https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?", origin, re.IGNORECASE):
@@ -1892,19 +1906,39 @@ class AliceSIMHandler(SimpleHTTPRequestHandler):
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 raise LearningError("AI_BAD_REQUEST", "请求不是有效的 JSON。") from None
-            self.send_json(respond(payload))
-        except LearningError as exc:
+            if cloud_enabled():
+                validate_request(payload)
+                reservation = account_store().reserve(self.cloud_user["id"])
+            try:
+                result = respond(payload)
+            except Exception:
+                if reservation:
+                    account_store().finish(reservation, False)
+                    reservation = None
+                raise
+            if reservation:
+                account_store().finish(reservation, True)
+                reservation = None
+                result["quota"] = account_store().quota(self.cloud_user["id"])
+            self.send_json(result)
+        except (LearningError, AccountError) as exc:
             self.send_json({"ok": False, "code": exc.code, "detail": str(exc)}, status=exc.status)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception:
             self.send_json({"ok": False, "code": "AI_INTERNAL_ERROR", "detail": "AI 请求处理失败，请检查后端服务。"}, status=500)
+        finally:
+            if reservation:
+                account_store().finish(reservation, False)
 
     def send_json(self, payload: dict, status: int = 200):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        for key, value in getattr(self, "extra_headers", {}).items():
+            self.send_header(key, value)
+        self.extra_headers = {}
         self.end_headers()
         self.wfile.write(body)
 

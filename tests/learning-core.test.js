@@ -99,6 +99,28 @@ test("handout HTML is inert and includes the captured experiment evidence", () =
   assert.ok(core.handoutMarkdown(doc).includes("read();"));
 });
 
+test("teaching markdown preserves tables, quotations, list numbers and nested code", () => {
+  const html = core.markdownHtml("# 定时器\n\n| 配置 | 值 |\n| --- | ---: |\n| `PSC` | **71** |\n\n> 先检查时钟\n\n7. 输入\n8. 输出\n\n- 外层\n  - 内层\n\n```c\nif (x < 3) work();\n```\n");
+  assert.match(html, /<table>/);
+  assert.match(html, /<th style="text-align:right">值/);
+  assert.match(html, /<blockquote><p>先检查时钟/);
+  assert.match(html, /<ol start="7"><li value="7">输入<\/li><li value="8">输出/);
+  assert.match(html, /<ul><li><p>外层<\/p>\s*<ul><li>内层/);
+  assert.match(html, /<pre>if \(x &lt; 3\) work\(\);<\/pre>/);
+  assert.match(core.markdownHtml("**周期与 `CCR`**"), /<strong>周期与 <code>CCR<\/code><\/strong>/);
+});
+
+test("formatted replies and handouts keep model HTML and URLs inert", () => {
+  const body = '| 项目 | 内容 |\n| --- | --- |\n| 测试 | <img src=x onerror="bad()"> |\n\n> <script>bad()</script>\n\n7. [执行](javascript:bad())\n\n```html\n</pre><iframe src=x>\n```';
+  const html = core.markdownHtml(body);
+  assert.doesNotMatch(html, /<(script|img|iframe|a)\b/);
+  assert.match(html, /&lt;script&gt;/);
+  const handout = core.handoutHtml(core.createHandout({ sections: [{ heading: "练习", body }] }, core.buildContext(fixture())));
+  assert.match(handout, /<section class="learning-copy"><div class="learning-table">/);
+  assert.match(handout, /<ol start="7">/);
+  assert.doesNotMatch(handout, /<(script|img|iframe|a)\b/);
+});
+
 test("saving and reopening a handout preserves its creation time and excerpt warnings", () => {
   const input = fixture();
   input.circuit.components[0].adcVoltage = 1.65;

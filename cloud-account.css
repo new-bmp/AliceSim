@@ -1,0 +1,17 @@
+.alice-cloud #modelSettingsButton,.alice-cloud #learningSetup{display:none!important}
+.cloud-account-button{border:1px solid #cbd9eb;border-radius:7px;background:#eef5ff;color:#244972;padding:6px 10px;font:600 12px/1.4 inherit;white-space:nowrap;cursor:pointer;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.cloud-account-dialog{width:min(420px,calc(100vw - 36px));box-sizing:border-box;border:1px solid #dbe5ef;border-radius:20px;padding:30px 34px 24px;background:#fff;color:#23354a;box-shadow:0 25px 90px #10244435;max-height:calc(100dvh - 36px);overflow:auto;font-family:Inter,"Microsoft YaHei",sans-serif}
+.cloud-account-dialog::backdrop{background:#13223a66;backdrop-filter:blur(5px)}
+.cloud-account-dialog [hidden]{display:none!important}
+.cloud-account-close{position:absolute;right:15px;top:12px;border:0;background:transparent;font-size:25px;color:#68788c;cursor:pointer}
+.cloud-account-brand{display:flex;align-items:center;gap:11px;font-size:19px;font-weight:750;letter-spacing:-.5px;margin-bottom:26px}
+.cloud-account-brand small{display:block;font-size:11px;color:#728398;font-weight:400;letter-spacing:1px;margin-top:3px}
+.cloud-account-dialog h2{margin:0 0 8px;font-size:25px;letter-spacing:-.5px}
+.cloud-account-intro{font-size:13px;color:#6a7b90;margin:0 0 22px;line-height:1.7}
+.cloud-account-benefit{display:flex;align-items:center;gap:13px;padding:16px;background:linear-gradient(120deg,#f0f7ff,#f1f9f5);border:1px solid #e0ebf6;border-radius:12px;margin-bottom:22px;font-size:13px}
+.cloud-account-benefit>span{font-size:27px;color:#3c77c9}.cloud-account-benefit small{display:block;font-size:11px;color:#6d7e90;margin-top:5px}
+.cloud-account-tabs{display:flex;border-bottom:1px solid #e3eaf2;gap:25px;margin:0 0 21px}.cloud-account-tabs button{border:0;border-bottom:2px solid transparent;background:none;padding:10px 0;font-size:13px;color:#718096;cursor:pointer}.cloud-account-tabs .active{border-color:#3271cb;color:#225eac;font-weight:650}
+.cloud-account-dialog label{display:block;font-size:12px;font-weight:600;margin-bottom:16px}.cloud-account-dialog input{box-sizing:border-box;display:block;width:100%;margin-top:8px;padding:12px;border:1px solid #cfdbe8;border-radius:8px;font-size:13px;background:#fbfdff;color:#263a51;outline:none}.cloud-account-dialog input:focus{border-color:#578ed8;box-shadow:0 0 0 3px #5186cd15}
+.cloud-account-primary{width:100%;border:0;border-radius:9px;padding:13px;background:#2966b7;color:white;font-weight:600;cursor:pointer}.cloud-account-primary:disabled{opacity:.6;cursor:wait}
+#cloudAccountNotice{font-size:12px;color:#b04440;line-height:1.6;margin:12px 0;min-height:0}.cloud-account-footnote{font-size:10px;line-height:1.9;color:#8190a1;text-align:center;margin:18px 0 0}.cloud-account-quota{display:flex;align-items:baseline;gap:10px;margin:20px 0}.cloud-account-quota strong{font-size:48px;color:#2966b7}.cloud-account-quota span{font-size:13px;color:#6c7e91}#cloudAccountMeter{width:100%;height:7px;accent-color:#3979ce}#cloudAccountUsed{font-size:12px;color:#76879a}#cloudAccountLogout{background:#f4f7fb;border:1px solid #dbe4ee;padding:9px 16px;border-radius:7px;cursor:pointer;color:#4a5e76}
+@media(max-width:600px){.cloud-account-dialog{padding:25px}.cloud-account-button{max-width:110px;font-size:10px;padding:5px}}

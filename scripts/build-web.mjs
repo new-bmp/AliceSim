@@ -1,6 +1,7 @@
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import "./build-starter-board.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const output = path.join(root, "dist", "web");
@@ -19,7 +20,11 @@ const sourceFiles = [
   "learning-workspace.js",
   "learning-assistant.js",
   "learning-settings.js",
+  "cloud-account.js",
+  "cloud-account.css",
   "platform-runtime.js",
+  "workspace-display.js",
+  "workspace-display.css",
   "clock-tree.js",
   "envelope-automation.js",
   "app.js",
@@ -43,6 +48,7 @@ const sourceFiles = [
   "sidebar-tools.js",
   "ioc-viewer.js",
   "project-folder.js",
+  "starter-project.js",
   "firmware-runtime.js",
   "firmware-worker.js",
   "hal-simulator.js",

@@ -43,6 +43,7 @@
   var suppressEditorInput = false;
   var saveActiveCodeQueue = Promise.resolve();
   var saveProjectQueue = Promise.resolve();
+  var initialization = null;
 
   function directoryPicker() {
     var platformPicker = window.AlicePlatform && window.AlicePlatform.files && window.AlicePlatform.files.pickDirectory;
@@ -192,7 +193,9 @@
     if ([".s", ".asm"].includes(ext)) return { kind: "assembly", language: "asm", editable: true };
     if (ext === ".ld") return { kind: "linker", language: "linker", editable: true };
     if (ext === ".ioc") return { kind: "ioc", language: "ini", editable: false };
+    if (ext === ".md") return { kind: "documentation", language: "text", editable: true };
     if (["makefile", "gnumakefile", "cmakelists.txt"].includes(name)) return { kind: "build", language: "makefile", editable: false };
+    if (ext === ".txt" || /^(?:license|copying|notice)$/.test(name)) return { kind: "documentation", language: "text", editable: false };
     if ([".mk", ".mak", ".make", ".cmake", ".project", ".cproject", ".mxproject"].includes(ext)) {
       return { kind: "build", language: ext.slice(1) || "text", editable: false };
     }
@@ -449,6 +452,7 @@
     }
     var crumb = $(".editor-breadcrumb > span:first-child");
     if (crumb) crumb.textContent = name;
+    $$("#terminalOutput .path, #simulationBuildOutput .path").forEach(function (label) { label.textContent = "~/" + name; });
     document.title = name + " — AliceSIM";
   }
 
@@ -1051,9 +1055,9 @@
       if (!state) return null;
       if (snapshot.currentFile && workspace.files.has(snapshot.currentFile)) openFile(snapshot.currentFile);
       window.dispatchEvent(new CustomEvent("alice-project-snapshot-restored", {
-        detail: { snapshot: snapshot, state: getState() }
+        detail: { snapshot: snapshot, state: getState(), newProject: Boolean(options.newProject) }
       }));
-      toast("已恢复 AliceSIM 工程 · " + workspace.rootName);
+      toast((options.newProject ? "已创建" : "已恢复") + " AliceSIM 工程 · " + workspace.rootName);
       return getState();
     });
   }
@@ -1202,21 +1206,61 @@
     }
   }
 
-  async function restoreRecentProject() {
+  async function restoreRecentProject(options) {
+    options = options || {};
     if (workspace.files.size || workspace.importing) return null;
+    var sequence = workspace.importSequence;
+    var initialCode = $("#codeEditor") && $("#codeEditor").value;
+    function circuitContent() {
+      var circuit = window.AliceSchematic && window.AliceSchematic.exportCircuit && window.AliceSchematic.exportCircuit();
+      return circuit ? JSON.stringify([circuit.components, circuit.wires]) : "";
+    }
+    var initialCircuit = circuitContent();
+    function untouched() {
+      return sequence === workspace.importSequence && !workspace.files.size && !workspace.importing &&
+        initialCode === ($("#codeEditor") && $("#codeEditor").value) && initialCircuit === circuitContent();
+    }
     try {
       var recent = await readRecentProject();
-      if (!recent || !recent.snapshot || workspace.files.size || workspace.importing) return null;
+      if (!untouched()) return null;
+      if (!recent || !recent.snapshot) {
+        if (!options.createDefault || !window.AliceStarterProject) return null;
+        var starter = await window.AliceStarterProject.create();
+        // Downloading the template must never replace an import or an edit
+        // that the user started while IndexedDB/network work was pending.
+        if (!untouched()) return null;
+        var loaded = await loadProjectSnapshot(starter, { newProject: true });
+        if (loaded && window.AliceSchematic && window.AliceSchematic.fit) window.AliceSchematic.fit({ automatic: true });
+        return loaded;
+      }
       setImportBusy(true, "正在恢复上次保存的 AliceSIM 工程...");
       return await loadProjectSnapshot(recent.snapshot, {
         directoryHandle: recent.rootDirectoryHandle || recent.projectDirectoryHandle || null,
         projectDirectoryHandle: recent.projectDirectoryHandle || null
       });
     } catch (error) {
-      setImportBusy(false);
+      if (sequence === workspace.importSequence) setImportBusy(false);
       console.warn("Unable to restore the recent AliceSIM project.", error);
+      if (options.createDefault) toast("工程加载失败，可从“新建项目”重试：" + error.message, "error");
       return null;
     }
+  }
+
+  function initializeWorkspace() {
+    if (!initialization) initialization = restoreRecentProject({ createDefault: true });
+    return initialization;
+  }
+
+  async function createStarterProject(templateId, name, mcu, code) {
+    var sequence = ++workspace.importSequence;
+    var snapshot = await window.AliceStarterProject.create(templateId, name, mcu);
+    if (sequence !== workspace.importSequence) return null;
+    if (templateId === "empty" && typeof code === "string") snapshot.files["Core/Src/main.c"] = code;
+    var runButton = $("#runButton.running");
+    if (runButton) runButton.click();
+    var loaded = await loadProjectSnapshot(snapshot, { newProject: true });
+    if (loaded && window.AliceSchematic && window.AliceSchematic.fit) window.AliceSchematic.fit({ automatic: true });
+    return loaded;
   }
 
   async function saveProjectSnapshotNow(payload, options) {
@@ -1661,6 +1705,9 @@
     openFolder: openFolder,
     openWritableFolder: openWritableFolder,
     loadFiles: loadFiles,
+    loadSnapshot: loadProjectSnapshot,
+    createStarterProject: createStarterProject,
+    ready: initializeWorkspace,
     addFiles: addFiles,
     upsertFiles: upsertFiles,
     openFile: openFile,
@@ -1697,6 +1744,6 @@
   window.dispatchEvent(new CustomEvent("alice-project-workspace-ready", { detail: window.AliceProjectWorkspace }));
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { restoreRecentProject(); }, { once: true });
-  else window.setTimeout(restoreRecentProject, 0);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializeWorkspace, { once: true });
+  else window.setTimeout(initializeWorkspace, 0);
 }());

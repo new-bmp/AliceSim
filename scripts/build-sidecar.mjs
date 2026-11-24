@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import "./build-starter-board.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const binaryDirectory = path.join(root, "src-tauri", "binaries");
@@ -50,6 +51,9 @@ const dataSeparator = process.platform === "win32" ? ";" : ":";
 const staticFiles = [
   "index.html", "manifest.webmanifest", "service-worker.js", "styles.css", "platform-runtime.js",
   "learning-assistant.css", "learning-core.js", "learning-workspace.js", "learning-assistant.js", "learning-settings.js",
+  "cloud-account.js", "cloud-account.css",
+  "workspace-display.js", "workspace-display.css",
+  "starter-project.js",
   "learning-coach.css", "learning-lab.js", "learning-runner.js", "learning-coach.js",
   "clock-tree.js", "envelope-automation.js", "app.js", "datasheet-import.js", "oled-device.js",
   "spi-display-device.js", "light-sensor-device.js", "libdriver-registry.js", "peripheral-catalog.js",

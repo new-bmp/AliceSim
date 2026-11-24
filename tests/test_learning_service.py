@@ -1,4 +1,5 @@
 import http.client
+import io
 import json
 import tempfile
 import threading
@@ -82,6 +83,22 @@ class LearningServiceTests(unittest.TestCase):
                 service.parse_response(body)
         result = service.parse_response({"choices": [{"message": {"content": "普通说明"}}]})
         self.assertEqual(result["message"], "普通说明")
+
+    def test_deepseek_guidance_does_not_spend_answer_budget_on_reasoning(self):
+        for endpoint, direct in [
+            ("https://api.deepseek.com/chat/completions", True),
+            ("https://api.deepseek.com/v1/chat/completions", True),
+            ("https://compatible.example/v1/chat/completions", False),
+            ("https://api.deepseek.com.example/v1/chat/completions", False),
+        ]:
+            with self.subTest(endpoint=endpoint), patch.object(service.urllib.request, "build_opener") as opener:
+                opener.return_value.open.return_value = io.BytesIO(json.dumps({"choices": [{"finish_reason": "stop", "message": {"content": '{"message":"检查采样输入","annotations":[]}'}}]}).encode())
+                answer = service._request_model({"url": endpoint, "model": "deepseek-flash", "key": "test-key", "tools": True}, [{"role": "user", "content": "解释工程"}])
+                body = json.loads(opener.return_value.open.call_args.args[0].data)
+                self.assertEqual(body.get("thinking"), {"type": "disabled"} if direct else None)
+                self.assertEqual(body["max_tokens"], 6000)
+                self.assertEqual(body["tools"][0]["function"]["name"], "learning_guidance")
+                self.assertEqual(answer["message"], "检查采样输入")
 
     def test_coach_requests_carry_declarative_lesson_contract(self):
         lesson = {"title": "实验", "goal": "验证", "steps": []}

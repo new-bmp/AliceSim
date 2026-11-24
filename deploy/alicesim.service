@@ -1,0 +1,27 @@
+[Unit]
+Description=AliceSIM hosted test service
+After=network-online.target alicesim-compiler.service
+Requires=alicesim-compiler.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=alicesim
+Group=alicesim
+WorkingDirectory=/opt/alicesim/current
+EnvironmentFile=/etc/alicesim/server.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/alicesim/venv/bin/python /opt/alicesim/current/server.py --host 127.0.0.1 --port 4173 --port-span 0 --no-browser
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/alicesim
+MemoryMax=2G
+TasksMax=96
+
+[Install]
+WantedBy=multi-user.target

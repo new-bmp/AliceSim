@@ -279,6 +279,12 @@ def test_connection(payload):
 
 def _request_model(config, messages, max_tokens=6000, timeout=60):
     request_body = {"model": config["model"], "messages": messages, "stream": False, "max_tokens": max_tokens}
+    # DeepSeek enables thinking by default. Its reasoning tokens share the
+    # completion budget and can exhaust it before returning any guidance when
+    # a complete project is attached. Request a direct structured answer; keep
+    # other OpenAI-compatible providers free of vendor-specific parameters.
+    if urllib.parse.urlsplit(config["url"]).hostname == "api.deepseek.com":
+        request_body["thinking"] = {"type": "disabled"}
     if config["tools"]:
         request_body.update({"tools": [GUIDANCE_TOOL], "tool_choice": "auto"})
     headers = {"Content-Type": "application/json", "Accept": "application/json"}

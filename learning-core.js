@@ -162,10 +162,71 @@
     for (const c of components) { const p = positions.get(c.id); svg += `<g transform="translate(${p.x},${p.y})"><rect width="150" height="60" rx="8" fill="white" stroke="#99adbf"/><text x="9" y="23" font-family="sans-serif" font-size="13" fill="#243b53">${escape((c.ref || c.id).slice(0, 16))}</text><text x="9" y="44" font-family="sans-serif" font-size="11" fill="#486581">${escape(c.type.slice(0, 20))}</text></g>`; }
     return svg + "</svg>";
   }
+  // Only generated tags reach innerHTML. Source text, raw HTML and code are
+  // escaped; model output cannot supply element attributes or executable URLs.
+  function inlineHtml(value, depth = 0) {
+    if (depth > 8) return escape(value);
+    let result = "", at = 0;
+    for (const match of String(value).matchAll(/`([^`\n]+)`|\*\*([^\n]+?)\*\*|\*([^*\n]+)\*/g)) {
+      result += escape(value.slice(at, match.index));
+      result += match[1] != null ? `<code>${escape(match[1])}</code>` : match[2] != null ? `<strong>${inlineHtml(match[2], depth + 1)}</strong>` : `<em>${inlineHtml(match[3], depth + 1)}</em>`;
+      at = match.index + match[0].length;
+    }
+    return result + escape(value.slice(at));
+  }
+  function markdownHtml(value, depth = 0) {
+    if (depth > 8) return `<p>${escape(value)}</p>`;
+    const lines = String(value ?? "").replace(/\r\n?/g, "\n").split("\n"), output = [];
+    const cells = line => line.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map(s => s.trim().replace(/\\\|/g, "|"));
+    const tableAt = i => i + 1 < lines.length && lines[i].includes("|") && cells(lines[i + 1]).length === cells(lines[i]).length && cells(lines[i + 1]).every(s => /^:?-{3,}:?$/.test(s));
+    const listItem = line => /^( *)([-*+]|\d+[.)])\s+(.+)$/.exec(line);
+    const blockAt = i => /^\s*(`{3,}|~{3,})/.test(lines[i]) || /^ {0,3}(#{1,6})\s+/.test(lines[i]) || /^\s*>/.test(lines[i]) || listItem(lines[i]) || tableAt(i);
+    for (let i = 0; i < lines.length;) {
+      if (!lines[i].trim()) { i++; continue; }
+      const fence = /^\s*(`{3,}|~{3,})[^`]*$/.exec(lines[i]);
+      if (fence) {
+        const code = []; i++;
+        while (i < lines.length && !new RegExp(`^\\s*${fence[1][0]}{${fence[1].length},}\\s*$`).test(lines[i])) code.push(lines[i++]);
+        if (i < lines.length) i++;
+        output.push(`<pre>${escape(code.join("\n"))}</pre>`); continue;
+      }
+      const heading = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?$/.exec(lines[i]);
+      if (heading) { output.push(`<h${heading[1].length}>${inlineHtml(heading[2])}</h${heading[1].length}>`); i++; continue; }
+      if (tableAt(i)) {
+        const header = cells(lines[i]), alignment = cells(lines[i + 1]).map(s => s.startsWith(":") && s.endsWith(":") ? "center" : s.endsWith(":") ? "right" : "left");
+        const row = (values, tag) => `<tr>${header.map((_, n) => `<${tag} style="text-align:${alignment[n]}">${inlineHtml(values[n] || "")}</${tag}>`).join("")}</tr>`;
+        const rows = []; i += 2;
+        while (i < lines.length && lines[i].trim() && lines[i].includes("|")) rows.push(row(cells(lines[i++]), "td"));
+        output.push(`<div class="learning-table"><table><thead>${row(header, "th")}</thead><tbody>${rows.join("")}</tbody></table></div>`); continue;
+      }
+      if (/^\s*>/.test(lines[i])) {
+        const quote = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*> ?/, ""));
+        output.push(`<blockquote>${markdownHtml(quote.join("\n"), depth + 1)}</blockquote>`); continue;
+      }
+      const first = listItem(lines[i]);
+      if (first) {
+        const indent = first[1].length, ordered = /^\d/.test(first[2]), tag = ordered ? "ol" : "ul", entries = [];
+        while (i < lines.length) {
+          const item = listItem(lines[i]);
+          if (!item || item[1].length !== indent || /^\d/.test(item[2]) !== ordered) break;
+          const content = [item[3]]; i++;
+          while (i < lines.length && (lines[i].trim() && /^\s+/.exec(lines[i])?.[0].length > indent)) content.push(lines[i++].slice(indent + 2));
+          entries.push(`<li${ordered ? ` value="${Math.min(1000000, parseInt(item[2], 10))}"` : ""}>${content.length > 1 ? markdownHtml(content.join("\n"), depth + 1) : inlineHtml(content[0])}</li>`);
+          if (!lines[i]?.trim() && listItem(lines[i + 1] || "")?.[1].length === indent) i++;
+        }
+        output.push(`<${tag}${ordered ? ` start="${Math.min(1000000, parseInt(first[2], 10))}"` : ""}>${entries.join("")}</${tag}>`); continue;
+      }
+      const paragraph = [lines[i++]];
+      while (i < lines.length && lines[i].trim() && !blockAt(i)) paragraph.push(lines[i++]);
+      output.push(`<p>${inlineHtml(paragraph.join("\n"))}</p>`);
+    }
+    return output.join("\n");
+  }
   function handoutHtml(doc) {
     const e = doc.evidence || {};
     const pre = value => `<pre>${escape(value)}</pre>`;
-    return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(doc.title)}</title><style>body{max-width:880px;margin:36px auto;padding:0 24px;color:#243b53;font:16px/1.8 system-ui,sans-serif}h1{font-size:30px}h2{margin-top:32px;font-size:21px}p{white-space:pre-wrap}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f5f9;padding:16px;border-radius:8px;font:13px/1.7 monospace}small{color:#627d98}svg{width:100%;max-height:600px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #d9e2ec;padding:6px;text-align:left}@media print{body{margin:0;max-width:none}pre,svg{break-inside:avoid}}</style></head><body><small>AliceSIM · ${doc.origin === "local" ? "本地实验记录" : "AI 学习讲义草稿"}</small><h1>${escape(doc.title)}</h1><p>${escape(e.project)} · ${escape(e.capturedAt)}<br>修订 ${escape(e.revision)}</p>${doc.sections.map(s => `<h2>${escape(s.heading)}</h2><p>${escape(s.body)}</p>`).join("")}${doc.exercises.length ? "<h2>继续练习</h2><ol>" + doc.exercises.map(s => `<li>${escape(s)}</li>`).join("") + "</ol>" : ""}<h2>采集时的证据</h2><p>运行状态：${escape(e.runtime?.status)} · ${number(e.runtime?.timeMs)} ms</p>${circuitSvg(e.circuit)}${list(e.circuit?.wires).length ? "<table><tr><th>起点（元件 ID / 端子）</th><th>终点（元件 ID / 端子）</th></tr>" + list(e.circuit.wires).map(w => `<tr><td>${escape(w.from.componentId)} / ${escape(w.from.pin)}</td><td>${escape(w.to.componentId)} / ${escape(w.to.pin)}</td></tr>`).join("") + "</table>" : ""}${list(e.files).map(f => `<h2>${escape(f.path)}${f.truncated ? "（节选）" : ""}</h2>${pre(f.content)}`).join("")}${list(e.serial).length ? "<h2>串口记录</h2>" + pre(e.serial.map(s => `[${s.timeMs} ms ${s.instance}] ${s.text}`).join("\n")) : ""}${list(e.diagnostics).length ? "<h2>诊断记录</h2>" + pre(e.diagnostics.map(d => d.text).join("\n")) : ""}<h2>观测边界</h2><ul>${list(e.limitations).concat(list(e.omissions)).map(s => `<li>${escape(s)}</li>`).join("")}</ul></body></html>`;
+    return `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(doc.title)}</title><style>*,*::before,*::after{box-sizing:border-box}body{max-width:880px;margin:32px auto;padding:0 24px;color:#243b53;font:16px/1.8 system-ui,sans-serif;overflow-wrap:anywhere}h1{font-size:30px;line-height:1.4}h2{margin-top:32px;font-size:21px}h3,h4,h5,h6{line-height:1.5}p{white-space:pre-wrap}pre{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f5f9;padding:16px;border-radius:8px;font:13px/1.7 monospace}code{background:#edf4f2;padding:1px 4px;border-radius:4px;font-family:monospace}blockquote{margin:16px 0;padding:4px 16px;border-left:3px solid #299b8a;background:#f0f8f5}small{color:#627d98}svg{display:block;width:100%;max-height:600px}.learning-table{max-width:100%;overflow-x:auto}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{border:1px solid #d9e2ec;padding:6px;text-align:left;overflow-wrap:anywhere}th{background:#edf5f3}li{margin:5px 0}@media(max-width:600px){body{margin:18px auto;padding:0 14px;font-size:14px}h1{font-size:23px}h2{font-size:18px;margin-top:24px}pre{padding:10px;font-size:12px}ul,ol{padding-left:22px}}@media print{body{margin:0;max-width:none;padding:0}pre,svg{break-inside:avoid}.learning-table{overflow:visible}thead{display:table-header-group}}</style></head><body><small>AliceSIM · ${doc.origin === "local" ? "本地实验记录" : "AI 学习讲义草稿"}</small><h1>${escape(doc.title)}</h1><p>${escape(e.project)} · ${escape(e.capturedAt)}<br>修订 ${escape(e.revision)}</p>${doc.sections.map(s => `<h2>${escape(s.heading)}</h2><section class="learning-copy">${markdownHtml(s.body)}</section>`).join("")}${doc.exercises.length ? "<h2>继续练习</h2><ol>" + doc.exercises.map(s => `<li>${escape(s)}</li>`).join("") + "</ol>" : ""}<h2>采集时的证据</h2><p>运行状态：${escape(e.runtime?.status)} · ${number(e.runtime?.timeMs)} ms</p>${circuitSvg(e.circuit)}${list(e.circuit?.wires).length ? "<table><tr><th>起点（元件 ID / 端子）</th><th>终点（元件 ID / 端子）</th></tr>" + list(e.circuit.wires).map(w => `<tr><td>${escape(w.from.componentId)} / ${escape(w.from.pin)}</td><td>${escape(w.to.componentId)} / ${escape(w.to.pin)}</td></tr>`).join("") + "</table>" : ""}${list(e.files).map(f => `<h2>${escape(f.path)}${f.truncated ? "（节选）" : ""}</h2>${pre(f.content)}`).join("")}${list(e.serial).length ? "<h2>串口记录</h2>" + pre(e.serial.map(s => `[${s.timeMs} ms ${s.instance}] ${s.text}`).join("\n")) : ""}${list(e.diagnostics).length ? "<h2>诊断记录</h2>" + pre(e.diagnostics.map(d => d.text).join("\n")) : ""}<h2>观测边界</h2><ul>${list(e.limitations).concat(list(e.omissions)).map(s => `<li>${escape(s)}</li>`).join("")}</ul></body></html>`;
   }
   function createSession() {
     let sequence = 0, messageSequence = 0, pending = null, messages = [], handouts = [];
@@ -215,5 +276,5 @@
       }
     };
   }
-  return Object.freeze({ buildContext, targetId, fingerprint, normalizeGuidance, createHandout, handoutHtml, handoutMarkdown, createSession });
+  return Object.freeze({ buildContext, targetId, fingerprint, normalizeGuidance, createHandout, handoutHtml, handoutMarkdown, markdownHtml, createSession });
 }));

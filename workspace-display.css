@@ -1,0 +1,11 @@
+#workspaceFullscreenButton[hidden], .workspace-display-prompt[hidden] { display: none !important; }
+#workspaceFullscreenButton[aria-pressed="true"] { color: #17685e; background: #e7f4ef; }
+.workspace-display-prompt { position: fixed; z-index: 1490; left: 50%; bottom: 48px; transform: translateX(-50%); display: flex; align-items: center; gap: 26px; box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 18px 22px; border: 1px solid #cbdcdb; border-radius: 16px; background: #f7fcfa; color: #244745; box-shadow: 0 12px 45px #162f3f24; font: 13px/1.6 Inter, "Microsoft YaHei", sans-serif; }
+.workspace-display-copy strong { display: block; font-size: 15px; }
+.workspace-display-copy span { display: block; color: #647b7c; font-size: 12px; margin-top: 2px; }
+.workspace-display-actions { display: flex; flex-shrink: 0; gap: 8px; }
+.workspace-display-actions button { cursor: pointer; border: 1px solid #cadcda; border-radius: 8px; background: white; color: #385b58; padding: 8px 13px; font: 600 12px/1.6 inherit; white-space: nowrap; }
+#workspaceEnterFullscreen { background: #176f63; color: white; border-color: #176f63; }
+.workspace-display-actions button:focus-visible { outline: 2px solid #167e70; outline-offset: 3px; }
+body:has(dialog[open]) .workspace-display-prompt { display: none; }
+@media (max-width: 700px) { .workspace-display-prompt { gap: 12px; align-items: stretch; flex-direction: column; padding: 16px; width: 340px; bottom: max(32px, env(safe-area-inset-bottom)); } .workspace-display-actions button { flex: 1; } }
